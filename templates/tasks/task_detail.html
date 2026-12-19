@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ task.title }} - Task Manager{% endblock %}
+
+{% block content %}
+<div class="card shadow-sm">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h4 class="mb-0">{{ task.title }}</h4>
+        <div>
+            <a href="{% url 'task_update' task.pk %}" class="btn btn-sm btn-outline-secondary">Edit</a>
+            <a href="{% url 'task_delete' task.pk %}" class="btn btn-sm btn-outline-danger">Delete</a>
+        </div>
+    </div>
+    <div class="card-body">
+        <p class="card-text">{{ task.description|default:"No description provided."|linebreaks }}</p>
+        <hr>
+        <p class="mb-1"><strong>Category:</strong> {{ task.category.name|default:"Uncategorized" }}</p>
+        <p class="mb-1"><strong>Priority:</strong> {{ task.get_priority_display }}</p>
+        <p class="mb-1"><strong>Status:</strong> {{ task.get_status_display }}</p>
+        <p class="mb-1"><strong>Due Date:</strong> {{ task.due_date|default:"No due date" }}</p>
+        {% if task.attachment %}
+           <p class="mb-1">
+               <strong>Attachment:</strong>
+               <a href="{{ task.attachment.url }}" target="_blank" class="btn btn-sm btn-outline-primary ms-1">
+                   Download / View File
+                </a>
+            </p>
+        {% endif %}
+        <p class="text-muted small mt-3 mb-0">Created: {{ task.created_at }}</p>
+    </div>
+    <div class="card-footer">
+        <a href="{% url 'task_list' %}" class="btn btn-sm btn-secondary">&larr; Back to Tasks</a>
+    </div>
+</div>
+{% endblock %}
