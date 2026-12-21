@@ -25,7 +25,7 @@ SECRET_KEY = 'django-insecure-v_5iehw8c!1z72_%=7gkso^9f&lh@lslllx*8pgsu#^@e*3!c&
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = ['127.0.0.1', 'localhost']
+ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '.pythonanywhere.com']
 
 
 # Application definition
@@ -150,3 +150,5 @@ MEDIA_ROOT = BASE_DIR / 'media'
 # Email Settings (Console Backend for Development)
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 DEFAULT_FROM_EMAIL = 'noreply@taskmanager.local'
+
+STATIC_ROOT = BASE_DIR / 'staticfiles'
