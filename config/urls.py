@@ -7,6 +7,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('accounts/', include('django.contrib.auth.urls')),
     path('', include('tasks.urls')),
+    path('api/', include('task_api.urls')),
 ]
 
 if settings.DEBUG:
