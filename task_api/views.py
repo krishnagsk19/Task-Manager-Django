@@ -1,14 +1,36 @@
-from rest_framework import viewsets
-from rest_framework.decorators import api_view
+from django.contrib.auth.models import User
+from rest_framework import generics, viewsets
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from tasks.models import Category, Task
-from .serializers import CategorySerializer, TaskSerializer
+from .serializers import (
+    CategorySerializer,
+    TaskSerializer,
+    RegisterSerializer,
+    UserSerializer,
+)
 
 
 @api_view(['GET'])
+@permission_classes([AllowAny])
 def health_check(request):
     return Response({"status": "ok"})
+
+
+class RegisterView(generics.CreateAPIView):
+    queryset = User.objects.all()
+    serializer_class = RegisterSerializer
+    permission_classes = [AllowAny]
+
+
+class MeView(generics.RetrieveAPIView):
+    serializer_class = UserSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_object(self):
+        return self.request.user
 
 
 class CategoryViewSet(viewsets.ModelViewSet):
@@ -21,5 +43,4 @@ class TaskViewSet(viewsets.ModelViewSet):
     serializer_class = TaskSerializer
 
     def perform_create(self, serializer):
-        # Automatically attach the logged-in user so the client never sends it
         serializer.save(user=self.request.user)
