@@ -1,4 +1,4 @@
-from rest_framework import generics
+from rest_framework import viewsets
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
@@ -11,21 +11,15 @@ def health_check(request):
     return Response({"status": "ok"})
 
 
-class CategoryListView(generics.ListAPIView):
+class CategoryViewSet(viewsets.ModelViewSet):
     queryset = Category.objects.all()
     serializer_class = CategorySerializer
 
 
-class CategoryDetailView(generics.RetrieveAPIView):
-    queryset = Category.objects.all()
-    serializer_class = CategorySerializer
-
-
-class TaskListView(generics.ListAPIView):
+class TaskViewSet(viewsets.ModelViewSet):
     queryset = Task.objects.select_related('user', 'category').all()
     serializer_class = TaskSerializer
 
-
-class TaskDetailView(generics.RetrieveAPIView):
-    queryset = Task.objects.select_related('user', 'category').all()
-    serializer_class = TaskSerializer
+    def perform_create(self, serializer):
+        # Automatically attach the logged-in user so the client never sends it
+        serializer.save(user=self.request.user)
