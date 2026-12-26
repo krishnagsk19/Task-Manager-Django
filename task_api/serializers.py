@@ -3,12 +3,12 @@ from django.contrib.auth.models import User
 from rest_framework import serializers
 from tasks.models import Task, Category
 
+
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ("id", "username", "email", "date_joined")
         read_only_fields = ("id", "username", "date_joined")
-
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -59,12 +59,11 @@ class CategorySerializer(serializers.ModelSerializer):
         if len(cleaned) < 2:
             raise serializers.ValidationError("Category name must be at least 2 characters.")
 
-        user = self.context["request"].user
-        qs = Category.objects.filter(user=user, name__iexact=cleaned)
+        qs = Category.objects.filter(name__iexact=cleaned)
         if self.instance:
             qs = qs.exclude(pk=self.instance.pk)
         if qs.exists():
-            raise serializers.ValidationError("You already have a category with this name.")
+            raise serializers.ValidationError("A category with this name already exists.")
         return cleaned
 
 
@@ -105,17 +104,9 @@ class TaskSerializer(serializers.ModelSerializer):
         return cleaned
 
     def validate_due_date(self, value):
-        # Allow keeping an existing due_date on PATCH/PUT, but block new past due dates
         if value and value < timezone.localdate():
             if not self.instance or self.instance.due_date != value:
                 raise serializers.ValidationError("Due date cannot be in the past.")
-        return value
-
-    def validate_category(self, value):
-        # Prevent linking another user's category ID to your task
-        request = self.context.get("request")
-        if value and request and value.user != request.user:
-            raise serializers.ValidationError("Invalid category: it does not belong to your account.")
         return value
 
     def validate_attachment(self, value):
@@ -126,7 +117,6 @@ class TaskSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
-        # Object-level rule: high-priority tasks that aren't completed must have a due_date
         priority = attrs.get("priority", getattr(self.instance, "priority", None))
         status = attrs.get("status", getattr(self.instance, "status", "todo"))
         due_date = attrs.get("due_date", getattr(self.instance, "due_date", None))
