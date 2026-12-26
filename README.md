@@ -1,26 +1,79 @@
-# Task Manager Web Application (Django + MySQL)
+# Task Manager Full-Stack & REST API
 
-A full-stack task management web application built with **Python**, **Django**, **MySQL**, and **Bootstrap 5**. Includes user authentication, role-based Manager permissions, file attachments, real-time filtering/pagination, and an automated console email reminder command.
-
-## Features
-
-- **User Authentication & Ownership:** User registration, login/logout, and strict per-user task isolation.
-- **Full CRUD & Categories:** Create, view, update, and delete tasks with priority levels (`Low`, `Medium`, `High`), statuses (`To Do`, `In Progress`, `Done`), due dates, and custom categories.
-- **Status Summary Dashboard:** Live counters for Total, To Do, In Progress, and Done tasks.
-- **Search, Filter & Pagination:** Search by title or description, filter by status and priority, and browse results 5 tasks per page.
-- **File & Image Attachments:** Upload PDFs, images, or documents to tasks with direct view/download links.
-- **Role-Based Manager Access (`Managers` Group):** Users assigned to the `Managers` group gain system-wide visibility across all users' tasks with `Manager View` and `Owner` badges.
-- **Automated Console Email Reminders:** Custom management command (`python manage.py send_reminders`) that scans incomplete tasks due within 24 hours or overdue and dispatches formatted reminder emails to the console.
+A production-ready Django & Django REST Framework (DRF) Task Management application featuring JWT authentication, strict per-user data isolation, filtering/search/ordering, standardized JSON error envelopes, interactive OpenAPI 3.0 documentation, and an automated `APITestCase` suite.
 
 ## Tech Stack
+- **Backend:** Python 3.14, Django 5.2, Django REST Framework
+- **Authentication:** `djangorestframework-simplejwt` (Access & Refresh JWTs)
+- **Filtering & Docs:** `django-filter`, `drf-spectacular` (Swagger UI & ReDoc)
+- **Database:** MySQL 8.0 / SQLite (Test Runner)
+- **Deployment:** PythonAnywhere
 
-- **Backend:** Python, Django
-- **Database:** MySQL
-- **Frontend:** HTML5, Bootstrap 5, Django Templates
+---
 
-## Local Setup
+## API Documentation
+Once the server is running, interactive documentation is available at:
+- **Swagger UI:** `/api/docs/`
+- **ReDoc:** `/api/redoc/`
+- **OpenAPI Schema:** `/api/schema/`
 
-1. **Clone the repository and enter the project directory:**
-   ```bash
-   git clone [https://github.com/Krishnagsk19/task-manager-django.git](https://github.com/Krishnagsk19/task-manager-django.git)
-   cd task-manager-django
+---
+
+## API Endpoints
+
+### Authentication (`/api/auth/`)
+| Method | Endpoint | Auth Required | Description |
+| :--- | :--- | :---: | :--- |
+| `POST` | `/api/auth/register/` | No | Register a new user account (`username`, `email`, `password`). |
+| `POST` | `/api/auth/login/` | No | Obtain JWT `access` and `refresh` tokens. |
+| `POST` | `/api/auth/refresh/` | No | Exchange a valid `refresh` token for a new `access` token. |
+| `GET` | `/api/auth/me/` | Yes (`Bearer`) | Retrieve the currently authenticated user's profile. |
+
+### Tasks (`/api/tasks/`)
+All task endpoints are strictly isolated to the authenticated user (`request.user`).
+
+| Method | Endpoint | Auth Required | Description |
+| :--- | :--- | :---: | :--- |
+| `GET` | `/api/tasks/` | Yes (`Bearer`) | List paginated tasks (`PAGE_SIZE=10`) owned by the user. |
+| `POST` | `/api/tasks/` | Yes (`Bearer`) | Create a new task with custom serializer validation. |
+| `GET` | `/api/tasks/{id}/` | Yes (`Bearer`) | Retrieve details of a specific task owned by the user. |
+| `PUT` | `/api/tasks/{id}/` | Yes (`Bearer`) | Fully update a task owned by the user. |
+| `PATCH` | `/api/tasks/{id}/` | Yes (`Bearer`) | Partially update fields (e.g., `status`, `priority`) of a task. |
+| `DELETE` | `/api/tasks/{id}/` | Yes (`Bearer`) | Delete a task owned by the user. |
+
+#### Supported Query Parameters on `GET /api/tasks/`
+| Parameter | Example | Description |
+| :--- | :--- | :--- |
+| `status` | `?status=todo` | Filter by status (`todo`, `in_progress`, `done`). |
+| `priority` | `?priority=high` | Filter by priority (`low`, `medium`, `high`). |
+| `category` | `?category=1` | Filter by category ID. |
+| `search` | `?search=JWT` | Case-insensitive search across `title` and `description`. |
+| `ordering` | `?ordering=-created_at` | Sort results by `created_at`, `due_date`, `priority`, or `title` (prefix `-` for descending). |
+| `page` | `?page=2` | Navigate paginated result pages. |
+
+### Categories (`/api/categories/`)
+| Method | Endpoint | Auth Required | Description |
+| :--- | :--- | :---: | :--- |
+| `GET` | `/api/categories/` | Yes (`Bearer`) | List all available task categories. |
+| `POST` | `/api/categories/` | Yes (`Bearer`) | Create a new category (enforces case-insensitive unique names). |
+| `GET` | `/api/categories/{id}/` | Yes (`Bearer`) | Retrieve a single category by ID. |
+| `PUT` / `PATCH` | `/api/categories/{id}/` | Yes (`Bearer`) | Update an existing category. |
+| `DELETE` | `/api/categories/{id}/` | Yes (`Bearer`) | Delete a category. |
+
+---
+
+## Standardized Error Response Format
+All `400`, `401`, `403`, `404`, and `405` responses follow a consistent JSON structure:
+
+```json
+{
+  "success": false,
+  "status_code": 400,
+  "error": "Validation Error",
+  "message": "Please fix the errors below and try again.",
+  "errors": {
+    "due_date": [
+      "High-priority tasks must include a due_date."
+    ]
+  }
+}

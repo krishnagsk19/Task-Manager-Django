@@ -8,7 +8,6 @@ from tasks.models import Category, Task
 
 class TaskManagerAPITests(APITestCase):
     def setUp(self):
-        # Create two separate users to test data isolation
         self.user1 = User.objects.create_user(
             username="alice", email="alice@example.com", password="Password123!"
         )
@@ -16,7 +15,6 @@ class TaskManagerAPITests(APITestCase):
             username="bob", email="bob@example.com", password="Password123!"
         )
 
-        # Create global categories & user-isolated tasks
         self.cat_work = Category.objects.create(name="Work")
         self.cat_personal = Category.objects.create(name="Personal")
 
@@ -24,6 +22,7 @@ class TaskManagerAPITests(APITestCase):
             user=self.user1,
             category=self.cat_work,
             title="Deploy DRF API",
+            description="Push Stage 10 to PythonAnywhere",
             priority="high",
             status="todo",
             due_date=timezone.localdate() + timedelta(days=2),
@@ -37,6 +36,7 @@ class TaskManagerAPITests(APITestCase):
         )
 
         self.login_url = "/api/auth/login/"
+        self.refresh_url = "/api/auth/refresh/"
         self.tasks_url = "/api/tasks/"
         self.categories_url = "/api/categories/"
 
@@ -47,17 +47,17 @@ class TaskManagerAPITests(APITestCase):
             format="json",
         )
         self.assertEqual(res.status_code, status.HTTP_200_OK)
-        token = res.data["access"]
-        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {res.data['access']}")
+        return res.data
 
-    # --- 1. Authentication Tests ---
+    # --- 1. Authentication & Token Lifecycle ---
     def test_unauthenticated_access_blocked_with_standard_envelope(self):
         res = self.client.get(self.tasks_url)
         self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
         self.assertFalse(res.data["success"])
         self.assertEqual(res.data["error"], "Authentication Failed")
 
-    def test_user_registration_and_login(self):
+    def test_user_registration_login_and_me(self):
         reg_res = self.client.post(
             "/api/auth/register/",
             {
@@ -73,7 +73,61 @@ class TaskManagerAPITests(APITestCase):
         self.assertEqual(me_res.status_code, status.HTTP_200_OK)
         self.assertEqual(me_res.data["username"], "charlie")
 
-    # --- 2. User Isolation Tests ---
+    def test_jwt_token_refresh(self):
+        tokens = self.authenticate_as("alice")
+        res = self.client.post(
+            self.refresh_url,
+            {"refresh": tokens["refresh"]},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIn("access", res.data)
+
+    # --- 2. Full Task & Category CRUD ---
+    def test_create_update_and_delete_task(self):
+        self.authenticate_as("alice")
+
+        # Create
+        create_res = self.client.post(
+            self.tasks_url,
+            {
+                "title": "Write API Documentation",
+                "category": self.cat_work.id,
+                "priority": "medium",
+                "status": "todo",
+            },
+            format="json",
+        )
+        self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
+        task_id = create_res.data["id"]
+
+        # Partial Update (PATCH)
+        patch_res = self.client.patch(
+            f"{self.tasks_url}{task_id}/",
+            {"status": "done"},
+            format="json",
+        )
+        self.assertEqual(patch_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_res.data["status"], "done")
+
+        # Delete
+        del_res = self.client.delete(f"{self.tasks_url}{task_id}/")
+        self.assertEqual(del_res.status_code, status.HTTP_204_NO_CONTENT)
+
+    def test_list_and_create_categories(self):
+        self.authenticate_as("alice")
+        list_res = self.client.get(self.categories_url)
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+
+        create_res = self.client.post(
+            self.categories_url,
+            {"name": "Urgent Ops"},
+            format="json",
+        )
+        self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(create_res.data["name"], "Urgent Ops")
+
+    # --- 3. User Data Isolation ---
     def test_user_only_sees_own_tasks(self):
         self.authenticate_as("alice")
         res = self.client.get(self.tasks_url)
@@ -81,19 +135,25 @@ class TaskManagerAPITests(APITestCase):
         self.assertEqual(res.data["count"], 1)
         self.assertEqual(res.data["results"][0]["title"], "Deploy DRF API")
 
-    def test_user_cannot_access_another_users_task(self):
+    def test_user_cannot_access_or_modify_another_users_task(self):
         self.authenticate_as("alice")
-        res = self.client.get(f"{self.tasks_url}{self.task_bob.id}/")
-        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
-        self.assertFalse(res.data["success"])
-        self.assertEqual(res.data["error"], "Resource Not Found")
+        get_res = self.client.get(f"{self.tasks_url}{self.task_bob.id}/")
+        self.assertEqual(get_res.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(get_res.data["error"], "Resource Not Found")
 
-    # --- 3. Validation & Error Handling Tests ---
+        patch_res = self.client.patch(
+            f"{self.tasks_url}{self.task_bob.id}/",
+            {"title": "Hacked Title"},
+            format="json",
+        )
+        self.assertEqual(patch_res.status_code, status.HTTP_404_NOT_FOUND)
+
+    # --- 4. Custom Validation & Standardized Error Envelopes ---
     def test_duplicate_category_rejected(self):
         self.authenticate_as("alice")
         res = self.client.post(
             self.categories_url,
-            {"name": "Work"},
+            {"name": "work"},  # case-insensitive duplicate check
             format="json",
         )
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
@@ -131,13 +191,28 @@ class TaskManagerAPITests(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("due_date", res.data["errors"])
 
-    # --- 4. Search & Filtering Tests ---
-    def test_search_and_filter_tasks(self):
+    # --- 5. Pagination, Search, Filtering & Ordering ---
+    def test_search_filter_and_ordering(self):
         self.authenticate_as("alice")
-        res = self.client.get(f"{self.tasks_url}?search=Deploy&priority=high")
+        Task.objects.create(
+            user=self.user1,
+            title="Alpha Low Priority Task",
+            priority="low",
+            status="done",
+        )
+
+        # Filter + Search
+        res = self.client.get(f"{self.tasks_url}?search=Deploy&priority=high&status=todo")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(res.data["count"], 1)
 
-        empty_res = self.client.get(f"{self.tasks_url}?search=NonExistentTerm")
-        self.assertEqual(empty_res.status_code, status.HTTP_200_OK)
-        self.assertEqual(empty_res.data["count"], 0)
+        # Ordering by title ascending
+        order_res = self.client.get(f"{self.tasks_url}?ordering=title")
+        self.assertEqual(order_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(order_res.data["results"][0]["title"], "Alpha Low Priority Task")
+
+    def test_invalid_pagination_page_returns_404_envelope(self):
+        self.authenticate_as("alice")
+        res = self.client.get(f"{self.tasks_url}?page=99")
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertFalse(res.data["success"])
