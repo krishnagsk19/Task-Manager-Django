@@ -49,6 +49,10 @@ class CategoryViewSet(viewsets.ModelViewSet):
 class TaskViewSet(viewsets.ModelViewSet):
     serializer_class = TaskSerializer
     permission_classes = [IsAuthenticated, IsOwner]
+    filterset_fields = ['status', 'priority', 'category']
+    search_fields = ['title', 'description']
+    ordering_fields = ['due_date', 'created_at', 'priority']
+    ordering = ['-created_at']
 
     def get_queryset(self):
         return (
