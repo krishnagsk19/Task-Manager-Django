@@ -8,7 +8,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from tasks.models import Category, Task
-from .permissions import IsOwner
+from .permissions import IsOwnerOrManager, is_manager
 from .serializers import (
     CategorySerializer,
     RegisterSerializer,
@@ -52,7 +52,7 @@ class CategoryViewSet(viewsets.ModelViewSet):
 
 class TaskViewSet(viewsets.ModelViewSet):
     serializer_class = TaskSerializer
-    permission_classes = [permissions.IsAuthenticated, IsOwner]
+    permission_classes = [permissions.IsAuthenticated, IsOwnerOrManager]
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     filterset_fields = ["status", "priority", "category"]
     search_fields = ["title", "description"]
@@ -60,7 +60,10 @@ class TaskViewSet(viewsets.ModelViewSet):
     ordering = ["-created_at"]
 
     def get_queryset(self):
-        return Task.objects.filter(user=self.request.user)
+        qs = Task.objects.select_related("user", "category")
+        if is_manager(self.request.user):
+            return qs
+        return qs.filter(user=self.request.user)
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
