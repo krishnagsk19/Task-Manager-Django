@@ -1,7 +1,12 @@
 from django.contrib.auth.models import User
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import generics, permissions, viewsets
+from rest_framework.decorators import api_view, permission_classes
 from rest_framework.filters import OrderingFilter, SearchFilter
+from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
+from rest_framework_simplejwt.views import TokenObtainPairView
+
 from tasks.models import Category, Task
 from .permissions import IsOwner
 from .serializers import (
@@ -12,10 +17,17 @@ from .serializers import (
 )
 
 
+class ThrottledTokenObtainPairView(TokenObtainPairView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth_burst"
+
+
 class RegisterView(generics.CreateAPIView):
     queryset = User.objects.all()
     serializer_class = RegisterSerializer
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth_burst"
 
 
 class MeView(generics.RetrieveAPIView):
@@ -24,9 +36,6 @@ class MeView(generics.RetrieveAPIView):
 
     def get_object(self):
         return self.request.user
-
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.response import Response
 
 
 @api_view(["GET"])
