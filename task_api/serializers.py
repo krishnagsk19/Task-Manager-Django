@@ -5,10 +5,15 @@ from tasks.models import Task, Category
 
 
 class UserSerializer(serializers.ModelSerializer):
+    is_manager = serializers.SerializerMethodField()
+
     class Meta:
         model = User
-        fields = ("id", "username", "email", "date_joined")
-        read_only_fields = ("id", "username", "date_joined")
+        fields = ("id", "username", "email", "date_joined", "is_manager")
+        read_only_fields = ("id", "username", "date_joined", "is_manager")
+
+    def get_is_manager(self, obj):
+        return obj.is_superuser or obj.groups.filter(name="Managers").exists()
 
 
 class RegisterSerializer(serializers.ModelSerializer):
